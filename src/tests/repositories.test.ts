@@ -17,7 +17,7 @@ describe('deleteRifle', () => {
 
   it('prevents deletion when barrel logs reference the rifle', async () => {
     await db.rifles.put({ id: 'rifle', name: 'Test', calibre: '.308', activeBarrelId: 'barrel', expectedBarrelLife: 2500, cleaningInterval: 150, createdAt: now, updatedAt: now })
-    await db.barrelLogs.put({ id: 'log', rifleId: 'rifle', barrelId: 'barrel', date: '2026-01-01', category: 'Shoot', rounds: 10, createdAt: now })
+    await db.barrelLogs.put({ id: 'log', rifleId: 'rifle', barrelId: 'barrel', date: '2026-01-01', source: 'manual', category: 'Shoot', rounds: 10, createdAt: now })
 
     await expect(deleteRifle('rifle')).rejects.toThrow('Cannot delete a rifle with historical data')
     expect(await db.rifles.get('rifle')).toBeDefined()
