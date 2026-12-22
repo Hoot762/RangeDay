@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { PointerEvent } from 'react'
 import type { TargetShot } from '../types/models'
 import { getFClassTarget, targetRadius, TARGET_VIEW_SIZE } from '../utils/targets'
 
@@ -7,14 +7,14 @@ interface Props {
   unit: 'yds' | 'm'
   shots: TargetShot[]
   legacy?: boolean
-  onClick?: (event: MouseEvent<SVGSVGElement>) => void
+  onPointerUp?: (event: PointerEvent<SVGSVGElement>) => void
 }
 
-export function TargetDiagram({distance, unit, shots, legacy = false, onClick}: Props) {
+export function TargetDiagram({distance, unit, shots, legacy = false, onPointerUp}: Props) {
   const target = getFClassTarget(distance, unit)
   if (!legacy && !target) return <p>Scaled target unavailable for this distance.</p>
   const radius = (diameter: number) => targetRadius(diameter, target!.hit)
-  return <svg className="target-face" viewBox={`0 0 ${TARGET_VIEW_SIZE} ${TARGET_VIEW_SIZE}`} role="img" aria-label={legacy ? 'Original illustrative target with saved marks' : `Bisley F-Class target at ${distance} yards`} onClick={onClick}>
+  return <svg className="target-face" viewBox={`0 0 ${TARGET_VIEW_SIZE} ${TARGET_VIEW_SIZE}`} role="img" aria-label={legacy ? 'Original illustrative target with saved marks' : `Bisley F-Class target at ${distance} yards`} onPointerUp={onPointerUp}>
     <rect width="400" height="400" fill="#f5f1df"/>
     {legacy ? <>
       {[288,144,128,96,64,48].map(r=><circle key={r} cx="200" cy="200" r={r} fill="none" stroke="#111827" strokeWidth="2"/>)}

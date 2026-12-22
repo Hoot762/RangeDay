@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { F_CLASS_DISTANCES, getFClassTarget, targetRadius, TARGET_HIT_DIAMETER } from '../utils/targets'
+import { F_CLASS_DISTANCES, getFClassTarget, targetPoint, targetRadius, TARGET_HIT_DIAMETER } from '../utils/targets'
 
 describe('2026 Bisley F-Class target proportions', () => {
   it.each([
@@ -20,5 +20,12 @@ describe('2026 Bisley F-Class target proportions', () => {
     expect(F_CLASS_DISTANCES.every(distance => getFClassTarget(distance, 'yds'))).toBe(true)
     expect(getFClassTarget(600, 'm')).toBeUndefined()
     expect(getFClassTarget(700, 'yds')).toBeUndefined()
+  })
+
+  it('maps mobile pointer taps to SVG target coordinates and clamps edges', () => {
+    const rect = {left:20, top:40, width:200, height:200}
+    expect(targetPoint(120, 140, rect)).toEqual({x:200, y:200})
+    expect(targetPoint(20, 40, rect)).toEqual({x:0, y:0})
+    expect(targetPoint(260, 260, rect)).toEqual({x:400, y:400})
   })
 })

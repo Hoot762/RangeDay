@@ -30,3 +30,14 @@ export function getFClassTarget(distance: number, unit: 'yds' | 'm') {
 export function targetRadius(diameter: number, hitDiameter: number) {
   return diameter / hitDiameter * TARGET_HIT_DIAMETER / 2
 }
+
+export function targetPoint(
+  clientX: number,
+  clientY: number,
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+) {
+  return {
+    x: Math.round(Math.max(0, Math.min(TARGET_VIEW_SIZE, (clientX - rect.left) / rect.width * TARGET_VIEW_SIZE))),
+    y: Math.round(Math.max(0, Math.min(TARGET_VIEW_SIZE, (clientY - rect.top) / rect.height * TARGET_VIEW_SIZE))),
+  }
+}

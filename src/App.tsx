@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useState, type PointerEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Home, Crosshair, Target, Settings, History, Shield, Sun, Moon, Plus, Download, Trash2, Camera, ChevronRight } from 'lucide-react'
@@ -12,7 +12,7 @@ import { downloadCsv, toCsv } from './utils/csv'
 import { compressPhoto } from './utils/photos'
 import { exportBackup, inspectBackup, restoreBackup } from './db/backup'
 import { TargetDiagram } from './components/TargetDiagram'
-import { BISLEY_F_CLASS_DIAGRAM, F_CLASS_DISTANCES } from './utils/targets'
+import { BISLEY_F_CLASS_DIAGRAM, F_CLASS_DISTANCES, targetPoint } from './utils/targets'
 
 const tabs=['Home','Log','DOPE','Rifles','History'] as const
 type Tab=typeof tabs[number]|'Settings'
@@ -103,10 +103,9 @@ function FClassForm({rifles}:{rifles:Rifle[]}){
  function skipSighter(){if(phase!=='sighter')return;setSighters(a=>a.map((v,i)=>i===sighterIndex?'':v));setTargetShots(a=>a.filter(t=>!(t.phase==='sighter'&&t.index===sighterIndex)));if(sighterIndex===0)setSighterIndex(1);else {setPhase('scoring');setScoringIndex(scores.findIndex(s=>!s))}}
  function undo(){const action=undoStack.at(-1);if(!action)return;action();setUndoStack(stack=>stack.slice(0,-1))}
  function startTarget(){setShootMode(false);setTargetMode(true);setPhase('sighter');setSighterIndex(0);setScoringIndex(scores.findIndex(s=>!s));setUndoStack([])}
- function markTarget(event:MouseEvent<SVGSVGElement>){
+ function markTarget(event:PointerEvent<SVGSVGElement>){
   const rect=event.currentTarget.getBoundingClientRect()
-  const x=(event.clientX-rect.left)/rect.width*400
-  const y=(event.clientY-rect.top)/rect.height*400
+  const {x,y}=targetPoint(event.clientX,event.clientY,rect)
   if(phase==='scoring' && scoringIndex<0) return
   setPendingTarget({x,y})
  }
@@ -141,7 +140,7 @@ function FClassForm({rifles}:{rifles:Rifle[]}){
   <div className="grid-inputs"><label>Date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Preset<select disabled={!!pendingTarget} value={preset} onChange={e=>setPreset(e.target.value)}><option>2+15</option><option>2+20</option><option>2+12</option><option>2+10</option></select></label><label>Rifle<select value={rifleId} onChange={e=>setRifleId(e.target.value)}>{rifles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Convertible sighters<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="none">None</option><option value="s2" disabled>Convert S2</option><option value="both" disabled>Convert both</option><option value="s1_only" disabled>Convert S1 only</option></select></label></div><p className="status-amber">Converted sighters are temporarily disabled to avoid incorrect scores and round counts.</p>
   {!shootMode&&!targetMode&&<div className="flex gap-2"><label>S1<select value={sighters[0]} onChange={e=>{setSighters([e.target.value as Score|'',sighters[1]||'']);setTargetShots(shots=>shots.filter(shot=>!(shot.phase==='sighter'&&shot.index===0)));setUndoStack([])}}><option value="">—</option>{['V','5','4','3','2','1','M'].map(s=><option key={s}>{s}</option>)}</select></label><label>S2<select value={sighters[1]} onChange={e=>{const next=e.target.value as Score|'';setSighters([sighters[0]||'',next]);setTargetShots(shots=>shots.filter(shot=>!(shot.phase==='sighter'&&shot.index===1)));setUndoStack([]);if(next&&mode==='s1_only')setMode('none')}}><option value="">—</option>{['V','5','4','3','2','1','M'].map(s=><option key={s}>{s}</option>)}</select></label></div>}
   {targetMode?<div className="target-screen"><div className="shoot-progress"><span>{phase==='sighter'?`Sighter ${sighterIndex+1} of 2`:scoringIndex>=0?`Shot ${scoringIndex+1} of ${scores.length}`:'Scoring complete'}</span><strong>{calc.totalScore}.{calc.totalVs}V</strong></div><label>Range<select disabled={!!pendingTarget||targetShots.length>0} value={targetDistance} onChange={e=>setTargetDistance(Number(e.target.value))}>{F_CLASS_DISTANCES.map(d=><option key={d} value={d}>{d} yd</option>)}</select></label><p>Bisley F-Class ring proportions from the <a href="https://nra.org.uk/wp-content/uploads/NRA-Handbook-2026-volumes-1-3-the-Bisley-bible-complete.pdf#page=120" target="_blank" rel="noreferrer">2026 NRA Handbook, Appendix V</a>. Screen size is not physical size. Tap to record a position and enter the official score. Clear marks before changing range.</p>
-   <TargetDiagram distance={targetDistance} unit="yds" shots={targetShots} onClick={markTarget}/>
+   <TargetDiagram distance={targetDistance} unit="yds" shots={targetShots} onPointerUp={markTarget}/>
    {pendingTarget&&<div role="group" aria-label="Confirm official score"><p>Choose the official score for this mark:</p><div className="score-pad">{(['V','5','4','3','2','1','M'] as Score[]).map(score=><button key={score} onClick={()=>confirmTargetScore(score)}>{score}</button>)}</div><button className="btn" onClick={()=>setPendingTarget(null)}>Cancel mark</button></div>}
    <div className="target-marker-list">{targetShots.map((shot)=><button disabled={!!pendingTarget} key={`${shot.phase}-${shot.index}`} className="target-chip" onClick={()=>{if(shot.phase==='sighter'){setPhase('sighter');setSighterIndex(shot.index)}else{setPhase('scoring');setScoringIndex(shot.index)}}}>{shot.phase==='sighter'?`S${shot.index+1}`:shot.index+1}: {shot.score}</button>)}</div>
    <div className="shoot-actions"><button className="btn" onClick={undo} disabled={!!pendingTarget||!undoStack.length}>Undo</button>{phase==='sighter'?<button className="btn" disabled={!!pendingTarget} onClick={skipSighter}>Skip Sighter</button>:<button className="btn" disabled={!!pendingTarget} onClick={enterScoring}>Jump to scoring</button>}<button className="btn" onClick={()=>{setTargetShots([]);setPendingTarget(null);setSighters(['','']);setScores(a=>a.map(()=>''));setPhase('sighter');setSighterIndex(0);setScoringIndex(0);setUndoStack([])}}>Clear marks</button></div>
