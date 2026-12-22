@@ -40,6 +40,16 @@ describe('full backup round trip', () => {
     expect((await db.barrelLogs.get('log'))?.rounds).toBe(4)
   })
 
+  it('round trips a TR session and its target marks', async () => {
+    const trShoot: FClassShoot = {...shoot,id:'tr-shoot',division:'TR',targetDiagram:'bisley-tr-2026'}
+    await db.fclassShoots.put(trShoot)
+    const backup = await exportBackup(db,true,()=>{})
+    await db.fclassShoots.clear()
+    await restoreBackup(db,backup,'replace',()=>{})
+    expect(await db.fclassShoots.get('tr-shoot')).toEqual(trShoot)
+    expect(await db.fclassShoots.get('shoot')).toEqual(shoot)
+  })
+
   it('round trips all tables, optional fields, nested records, and binary photos', async () => {
     await db.rifles.put({...rifle,action:'Test action',barrelMaker:'Maker',barrelContour:'Contour',barrelLength:'30',barrelTwist:'1:10',optic:'Test optic',reticle:'Test reticle',unitPref:'MIL',distanceUnit:'m',zeroDistance:100,notes:'Rifle notes',lastCleanedDate:'2026-01-03',archivedBarrels:[{id:'old-barrel',name:'Old',finalRounds:1200,firstRoundDate:'2025-01-01',archivedAt:now,notes:'Archived'}]})
     await db.fclassShoots.put({...shoot,title:'Session',range:'Test range',firingPoint:'A1',detailNumber:'2',weather:{temp:'12',windSpeed:'8',windDirection:90,humidity:'60',pressure:'1013',mirage:'Light',light:'Bright'},ammo:{bullet:'Test',powderCharge:'42',lot:'lot',mv:2700,es:12,sd:5},sighterNotes:['sighter note'],scoringNotes:['score note'],notes:'Session notes'})

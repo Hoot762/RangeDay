@@ -12,4 +12,22 @@ describe('target diagram', () => {
     expect(markup).toContain('stroke="#fbbf24"')
     expect(markup).toContain('>S1</text>')
   })
+
+  it('offers zoom controls only on the interactive target', () => {
+    const interactive = renderToStaticMarkup(<TargetDiagram distance={600} unit="yds" shots={[]} onClick={()=>{}} />)
+    const history = renderToStaticMarkup(<TargetDiagram distance={600} unit="yds" shots={[]} />)
+
+    expect(interactive).toContain('aria-label="Target zoom"')
+    expect(interactive).toContain('Zoom in')
+    expect(interactive).toContain('Reset (1×)')
+    expect(history).not.toContain('aria-label="Target zoom"')
+  })
+
+  it('renders the rectangular TR target with a ring rather than a filled V-bull', () => {
+    const markup = renderToStaticMarkup(<TargetDiagram discipline="tr" distance={1000} unit="yds" shots={[]} />)
+    expect(markup).toContain('Bisley TR target at 1000 yards')
+    expect(markup).toContain('<clipPath')
+    expect(markup).not.toContain('fill="#fff" strokeWidth="1.5"></circle>')
+    expect(markup).toContain('stroke-width="0.8"')
+  })
 })

@@ -2,7 +2,13 @@
 
 ## Target view
 
-Tap the target to record an estimated score. Hold and drag a mark to move it and recalculate its score; select a mark below the target to correct its score manually. Estimates use the mark's centre, not bullet diameter, so check the official scorecard.
+Tap the target to record an estimated score. Use the zoom buttons for a closer view; drag the target background to pan when zoomed. Hold and drag a mark to move it and recalculate its score; select a mark below the target to correct its score manually. Estimates use the mark's centre, not bullet diameter, so check the official scorecard.
+
+Choose TR in Log or use **New TR Shoot** for the Bisley Target Rifle target. Its dimensions follow the [2026 NRA Handbook, Appendix V](https://nra.org.uk/wp-content/uploads/NRA-Handbook-2026-volumes-1-3-the-Bisley-bible-complete.pdf#page=119); 400-yard TR targets are not available at Bisley. TR sessions are included in full backups and have a separate CSV export.
+
+## Dashboard
+
+The Dashboard lists sessions, manual rounds and cleaning entries. Filter by type, rifle, date or search text, then select an entry to view its details and any saved target marks or photos. History remains available as before.
 
 ## Backups
 
