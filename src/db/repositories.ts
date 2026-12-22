@@ -52,4 +52,25 @@ export async function savePRS(match:PRSMatch) {
     await db.barrelLogs.put({ id:existing?.id ?? crypto.randomUUID(), rifleId:value.rifleId, barrelId:value.barrelId, date:value.date, source:'prs', sourceId:value.id, category:'Match', rounds:value.totalRoundsFired, createdAt:value.createdAt, isSample:value.isSample })
   })
 }
-export async function deleteRifle(id:string) { const used = await db.fclassShoots.where('rifleId').equals(id).count() + await db.prsMatches.where('rifleId').equals(id).count(); if (used) throw new Error('Cannot delete a rifle with historical shoots. Archive it or keep it for history.'); await db.rifles.delete(id) }
+export async function deleteRifle(id: string) {
+  await db.transaction(
+    'rw',
+    db.rifles,
+    db.fclassShoots,
+    db.prsMatches,
+    db.barrelLogs,
+    db.dopeCards,
+    async () => {
+      const used =
+        await db.fclassShoots.where('rifleId').equals(id).count()
+        + await db.prsMatches.where('rifleId').equals(id).count()
+        + await db.barrelLogs.where('rifleId').equals(id).count()
+        + await db.dopeCards.where('rifleId').equals(id).count()
+
+      if (used) {
+        throw new Error('Cannot delete a rifle with historical data. Archive it or keep it for history.')
+      }
+      await db.rifles.delete(id)
+    },
+  )
+}
