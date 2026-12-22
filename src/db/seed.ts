@@ -1,9 +1,13 @@
 import { db } from './database'
 import type { FClassShoot, PRSMatch, Rifle, DopeCard } from '../types/models'
 
+export function markSeededOnce() {
+  localStorage.setItem('seededOnce','1')
+}
+
 export async function seedIfNeeded() {
   if (localStorage.getItem('seededOnce')) return
-  if (await db.rifles.count()) { localStorage.setItem('seededOnce','1'); return }
+  if (await db.rifles.count()) { markSeededOnce(); return }
   const now = new Date().toISOString(); const today = new Date().toISOString().slice(0,10)
   const rifles: Rifle[] = [
     {id:'rifle-ftr',name:'F/TR Competition',calibre:'308 Win',action:'Rem 40X',barrelMaker:'Bartlein',barrelContour:'Heavy Palma',barrelLength:'30 inch',barrelTwist:'1:11',optic:'March 8-80x',activeBarrelId:'barrel-ftr-1',expectedBarrelLife:2500,cleaningInterval:150,notes:'F/TR match rifle',createdAt:now,updatedAt:now,isSample:true},
@@ -31,5 +35,5 @@ export async function seedIfNeeded() {
       {id:'log-prs-match',rifleId:prs.rifleId,barrelId:prs.barrelId,date:prs.date,source:'prs',sourceId:prs.id,category:'Match',rounds:prs.totalRoundsFired,createdAt:prs.createdAt,isSample:true}
     ])
   })
-  localStorage.setItem('seededOnce','1')
+  markSeededOnce()
 }
