@@ -1,3 +1,5 @@
+import type { Score } from '../types/models'
+
 export const BISLEY_F_CLASS_DIAGRAM = 'bisley-f-class-2026' as const
 export const TARGET_VIEW_SIZE = 400
 export const TARGET_HIT_DIAMETER = 360
@@ -29,6 +31,17 @@ export function getFClassTarget(distance: number, unit: 'yds' | 'm') {
 
 export function targetRadius(diameter: number, hitDiameter: number) {
   return diameter / hitDiameter * TARGET_HIT_DIAMETER / 2
+}
+
+export function estimateTargetScore(distance: number, unit: 'yds' | 'm', x: number, y: number): Score | undefined {
+  const target = getFClassTarget(distance, unit)
+  if (!target || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > TARGET_VIEW_SIZE || y < 0 || y > TARGET_VIEW_SIZE) return undefined
+  const offset = Math.hypot(x - TARGET_VIEW_SIZE / 2, y - TARGET_VIEW_SIZE / 2)
+  const rings: [number, Score][] = [
+    [target.vBull, 'V'], [target.bull, '5'], [target.inner, '4'],
+    [target.magpie, '3'], [target.outer, '2'], [target.hit, '1'],
+  ]
+  return rings.find(([diameter]) => offset <= targetRadius(diameter, target.hit) + Number.EPSILON * TARGET_VIEW_SIZE)?.[1] ?? 'M'
 }
 
 export function targetPoint(

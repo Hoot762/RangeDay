@@ -1,5 +1,15 @@
 # React + TypeScript + Vite
 
+## Target view
+
+Tap the target to record an estimated score. Hold and drag a mark to move it and recalculate its score; select a mark below the target to correct its score manually. Estimates use the mark's centre, not bullet diameter, so check the official scorecard.
+
+## Backups
+
+Save each session or DOPE card before exporting. In Settings, choose **Export full backup** for a JSON file containing local records, target marks and photos; keep a copy on another device. Theme and other browser preferences are not included. The data-only backup omits photos, and CSV exports are summaries rather than restorable backups.
+
+To restore, select the JSON file in Settings. **Replace all data** removes existing records, including photos missing from the backup, so export a current full backup first. **Merge / keep newer** retains local records without comparable update dates and keeps newer local versions on conflicts.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

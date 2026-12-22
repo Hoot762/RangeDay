@@ -52,6 +52,23 @@ export async function savePRS(match:PRSMatch) {
     await db.barrelLogs.put({ id:existing?.id ?? crypto.randomUUID(), rifleId:value.rifleId, barrelId:value.barrelId, date:value.date, source:'prs', sourceId:value.id, category:'Match', rounds:value.totalRoundsFired, createdAt:value.createdAt, isSample:value.isSample })
   })
 }
+export async function clearSampleData() {
+  await db.transaction('rw', [db.rifles, db.barrelLogs, db.fclassShoots, db.prsMatches, db.photos, db.dopeCards], async () => {
+    const usedRifles = new Set([
+      ...(await db.fclassShoots.toArray()).filter(row => !row.isSample).map(row => row.rifleId),
+      ...(await db.prsMatches.toArray()).filter(row => !row.isSample).map(row => row.rifleId),
+      ...(await db.barrelLogs.toArray()).filter(row => !row.isSample).map(row => row.rifleId),
+      ...(await db.dopeCards.toArray()).filter(row => !row.isSample).map(row => row.rifleId),
+    ])
+    for (const rifle of await db.rifles.toArray()) {
+      if (!rifle.isSample) continue
+      if (usedRifles.has(rifle.id)) await db.rifles.put({...rifle,isSample:undefined})
+      else await db.rifles.delete(rifle.id)
+    }
+    for (const table of [db.barrelLogs, db.fclassShoots, db.prsMatches, db.photos, db.dopeCards])
+      await table.filter(row => Boolean(row.isSample)).delete()
+  })
+}
 export async function deleteRifle(id: string) {
   await db.transaction(
     'rw',

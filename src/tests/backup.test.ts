@@ -40,6 +40,37 @@ describe('full backup round trip', () => {
     expect((await db.barrelLogs.get('log'))?.rounds).toBe(4)
   })
 
+  it('round trips all tables, optional fields, nested records, and binary photos', async () => {
+    await db.rifles.put({...rifle,action:'Test action',barrelMaker:'Maker',barrelContour:'Contour',barrelLength:'30',barrelTwist:'1:10',optic:'Test optic',reticle:'Test reticle',unitPref:'MIL',distanceUnit:'m',zeroDistance:100,notes:'Rifle notes',lastCleanedDate:'2026-01-03',archivedBarrels:[{id:'old-barrel',name:'Old',finalRounds:1200,firstRoundDate:'2025-01-01',archivedAt:now,notes:'Archived'}]})
+    await db.fclassShoots.put({...shoot,title:'Session',range:'Test range',firingPoint:'A1',detailNumber:'2',weather:{temp:'12',windSpeed:'8',windDirection:90,humidity:'60',pressure:'1013',mirage:'Light',light:'Bright'},ammo:{bullet:'Test',powderCharge:'42',lot:'lot',mv:2700,es:12,sd:5},sighterNotes:['sighter note'],scoringNotes:['score note'],notes:'Session notes'})
+    await db.prsMatches.put({...match,location:'Test venue',rank:2,totalShooters:20,notes:'Match notes',weather:{humidity:'60'},ammo:{lot:'lot'},stages:match.stages.map(stage=>({...stage,notes:'Stage notes',positions:['Prone','Standing'],scoringMode:'shots',shotScores:['HIT','MISS','UNFIRED']}))})
+    await db.dopeCards.put({...card,windReference:'Test wind',conditionsNote:'Test conditions',muzzleVelocity:2700,rows:card.rows.map(row=>({...row,velocityDrift:'0.3',note:'Row note'}))})
+    await db.barrelLogs.put({id:'manual',source:'manual',rifleId:'rifle',barrelId:'barrel',date:'2026-01-02',category:'Adjustment',rounds:-2,note:'Adjustment note',createdAt:now})
+    await db.photos.put({id:'stage-photo',parentType:'prs_stage',parentId:'match',stageId:'stage',blob:new Blob([new Uint8Array([0,1,127,128,255])],{type:'image/png'}),mimeType:'image/png',width:3,height:4,caption:'Stage photo',createdAt:now})
+    await db.meta.put({key:'custom',value:'metadata'})
+
+    const snapshot = async () => {
+      const tables = await Promise.all(db.tables.filter(table=>table.name!=='photos').map(async table=>[table.name,await table.toArray()] as const))
+      const photos = await Promise.all((await db.photos.toArray()).map(async photo=>({...photo,blob:{type:photo.blob.type,bytes:Array.from(new Uint8Array(await photo.blob.arrayBuffer()))}})))
+      return {...Object.fromEntries(tables),photos}
+    }
+    const before = await snapshot()
+    const backup = await exportBackup(db,true,()=>{})
+    for (const table of db.tables) await table.clear()
+    await restoreBackup(db,backup,'replace',()=>{})
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('restores all rows when tables span several batches', async () => {
+    const logs = Array.from({length:205},(_,index)=>({id:`extra-${String(index).padStart(3,'0')}`,source:'manual' as const,rifleId:'rifle',barrelId:'barrel',date:'2026-01-01',category:'Adjustment',rounds:index,createdAt:now}))
+    await db.barrelLogs.bulkPut(logs)
+    const before = await db.barrelLogs.toArray()
+    const backup = await exportBackup(db,true,()=>{})
+    await db.barrelLogs.clear()
+    await restoreBackup(db,backup,'replace',()=>{})
+    expect(await db.barrelLogs.toArray()).toEqual(before)
+  })
+
   it('validates all rows before replacing existing data', async () => {
     await db.table('prsMatches').put({id:'broken',stages:[{}]})
     const backup=await exportBackup(db,true,()=>{})
@@ -95,5 +126,37 @@ describe('full backup round trip', () => {
     expect(logs).toHaveLength(1)
     expect(logs[0]?.id).toBe('local-log')
     expect(logs[0]?.rounds).toBe(9)
+  })
+
+  it('restores a missing ledger entry for a newer local session when merging', async () => {
+    const backup=await exportBackup(db,true,()=>{})
+    await db.barrelLogs.delete('log')
+    await db.fclassShoots.put({...shoot,totalRoundsFired:9,updatedAt:'2026-03-01T00:00:00.000Z'})
+    await restoreBackup(db,backup,'merge',()=>{})
+    const logs=await db.barrelLogs.where({source:'fclass',sourceId:'shoot'}).toArray()
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toMatchObject({rifleId:'rifle',barrelId:'barrel',date:shoot.date,rounds:9})
+  })
+
+  it('preserves an unrelated local ledger entry with the same id when restoring a missing link', async () => {
+    const backup=await exportBackup(db,true,()=>{})
+    await db.barrelLogs.put({id:'log',source:'manual',rifleId:'rifle',barrelId:'barrel',date:'2026-01-02',category:'Adjustment',rounds:2,createdAt:now})
+    await db.fclassShoots.put({...shoot,totalRoundsFired:9,updatedAt:'2026-03-01T00:00:00.000Z'})
+    await restoreBackup(db,backup,'merge',()=>{})
+    expect(await db.barrelLogs.get('log')).toMatchObject({source:'manual',rounds:2})
+    const logs=await db.barrelLogs.where({source:'fclass',sourceId:'shoot'}).toArray()
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toMatchObject({rounds:9})
+  })
+
+  it('restores a missing PRS ledger entry using the kept match totals', async () => {
+    await db.barrelLogs.put({id:'prs-log',source:'prs',sourceId:'match',rifleId:'rifle',barrelId:'barrel',date:match.date,category:'Match',rounds:5,createdAt:now})
+    const backup=await exportBackup(db,true,()=>{})
+    await db.barrelLogs.delete('prs-log')
+    await db.prsMatches.put({...match,totalRoundsFired:12,updatedAt:'2026-03-01T00:00:00.000Z'})
+    await restoreBackup(db,backup,'merge',()=>{})
+    const logs=await db.barrelLogs.where({source:'prs',sourceId:'match'}).toArray()
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toMatchObject({rounds:12,category:'Match'})
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { F_CLASS_DISTANCES, getFClassTarget, targetPoint, targetRadius, TARGET_HIT_DIAMETER } from '../utils/targets'
+import { estimateTargetScore, F_CLASS_DISTANCES, getFClassTarget, targetPoint, targetRadius, TARGET_HIT_DIAMETER } from '../utils/targets'
 
 describe('2026 Bisley F-Class target proportions', () => {
   it.each([
@@ -27,5 +27,28 @@ describe('2026 Bisley F-Class target proportions', () => {
     expect(targetPoint(120, 140, rect)).toEqual({x:200, y:200})
     expect(targetPoint(20, 40, rect)).toEqual({x:0, y:0})
     expect(targetPoint(260, 260, rect)).toEqual({x:400, y:400})
+  })
+
+  it.each([300, 600, 1000])('estimates each scoring ring at %i yards', distance => {
+    const target = getFClassTarget(distance, 'yds')!
+    const rings = [
+      [target.vBull, 'V', '5'], [target.bull, '5', '4'], [target.inner, '4', '3'],
+      [target.magpie, '3', '2'], [target.outer, '2', '1'], [target.hit, '1', 'M'],
+    ] as const
+    for (const [diameter, inside, outside] of rings) {
+      const radius = targetRadius(diameter, target.hit)
+      expect(estimateTargetScore(distance, 'yds', 200 + radius - 0.001, 200)).toBe(inside)
+      expect(estimateTargetScore(distance, 'yds', 200 + radius, 200)).toBe(inside)
+      expect(estimateTargetScore(distance, 'yds', 200 + radius + 0.001, 200)).toBe(outside)
+    }
+    expect(estimateTargetScore(distance, 'yds', 200, 200)).toBe('V')
+    expect(estimateTargetScore(distance, 'yds', 0, 0)).toBe('M')
+  })
+
+  it('does not estimate unsupported or invalid positions', () => {
+    expect(estimateTargetScore(700, 'yds', 200, 200)).toBeUndefined()
+    expect(estimateTargetScore(600, 'm', 200, 200)).toBeUndefined()
+    expect(estimateTargetScore(600, 'yds', NaN, 200)).toBeUndefined()
+    expect(estimateTargetScore(600, 'yds', 401, 200)).toBeUndefined()
   })
 })

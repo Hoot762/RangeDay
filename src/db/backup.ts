@@ -65,11 +65,18 @@ export async function restoreBackup(database: RangeDayDatabase, file: Blob, mode
           for (const row of batch) {
             const key = table.name === 'meta' ? row.key : row.id
             if (typeof key !== 'string' || !key) throw new Error(`Invalid key in ${table.name}.`)
-            if (mode === 'merge' && table.name === 'barrelLogs' && typeof row.source === 'string' && typeof row.sourceId === 'string' && keptShoots.has(`${row.source}:${row.sourceId}`)) {
-              counts.skipped++
+            const previous: unknown = mode === 'merge' ? await table.get(key) : undefined
+            if (mode === 'merge' && table.name === 'barrelLogs' && (row.source === 'fclass' || row.source === 'prs') && typeof row.sourceId === 'string' && keptShoots.has(`${row.source}:${row.sourceId}`)) {
+              const existing = await database.barrelLogs.where({source:row.source,sourceId:row.sourceId}).first()
+              if (existing) {
+                counts.skipped++
+              } else {
+                await table.put(previous === undefined ? row : {...row,id:crypto.randomUUID()})
+                mergedShoots.push({source:row.source,id:row.sourceId})
+                counts.added++
+              }
               continue
             }
-            const previous: unknown = mode === 'merge' ? await table.get(key) : undefined
             if (previous !== undefined) {
               const oldRow = previous as Record<string, unknown>
               const oldTime = typeof oldRow.updatedAt === 'string' ? Date.parse(oldRow.updatedAt) : NaN
