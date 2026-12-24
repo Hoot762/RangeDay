@@ -37,6 +37,7 @@ export function TargetDiagram({distance, unit, shots, discipline = 'fclass', leg
   const target = discipline === 'fclass' ? getFClassTarget(distance, unit) : undefined
   const trTarget = discipline === 'tr' ? getTRTarget(distance, unit) : undefined
   if (!legacy && !target && !trTarget) return <p>Scaled target unavailable for this distance.</p>
+  const ringsBeyondFrame = !legacy && trTarget && trTarget.outer > trTarget.height
   const radius = (diameter: number) => targetRadius(diameter, target!.hit)
   const matches = (shot: ShotId, id: ShotId | null | undefined) => shot.phase === id?.phase && shot.index === id.index
   const orderedShots = selected ? [...shots.filter(shot=>!matches(shot,selected)), ...shots.filter(shot=>matches(shot,selected))] : shots
@@ -88,13 +89,13 @@ export function TargetDiagram({distance, unit, shots, discipline = 'fclass', leg
   }
 
   const diagram = <svg className={`target-face${onClick ? ' target-interactive' : ''}`} style={onClick ? {width:`${zoom * 100}%`} : undefined} viewBox={`0 0 ${TARGET_VIEW_SIZE} ${TARGET_VIEW_SIZE}`} role="img" aria-label={legacy ? 'Original illustrative target with saved marks' : `Bisley ${discipline === 'tr' ? 'TR' : 'F-Class'} target at ${distance} yards`} onPointerDownCapture={()=>{suppressClick.current=false}} onPointerDown={startPan} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={()=>{drag.current=null;pan.current=null;setPreview(null)}} onContextMenu={onMoveShot ? event=>event.preventDefault() : undefined} onClick={event=>{if(suppressClick.current){suppressClick.current=false;return}onClick?.(event)}}>
-    <rect width="400" height="400" fill="#f5f1df"/>
+    <rect width="400" height="400" fill={ringsBeyondFrame ? '#fff' : '#f5f1df'}/>
     {legacy ? <>
       {[288,144,128,96,64,48].map(r=><circle key={r} cx="200" cy="200" r={r} fill="none" stroke="#111827" strokeWidth="2"/>)}
       <circle cx="200" cy="200" r="32" fill="#111827"/>
       <circle cx="200" cy="200" r="10" fill="#f59e0b"/>
     </> : trTarget ? (()=>{const scale=trScale(trTarget);const width=trTarget.width*scale;const height=trTarget.height*scale;return <>
-      <rect x={200-width/2} y={200-height/2} width={width} height={height} fill="#fff" stroke="#111827" strokeWidth="1.5"/>
+      <rect x={200-width/2} y={200-height/2} width={width} height={height} fill="#fff" stroke={ringsBeyondFrame ? '#64748b' : '#111827'} strokeDasharray={ringsBeyondFrame ? '5 4' : undefined} strokeWidth="1.5"/>
       <circle cx="200" cy="200" r={trTarget.aimingMark*scale/2} fill="#111827"/>
       {/* Long-range magpie and outer rings extend past the hit frame; draw them in full. */}
       {[trTarget.outer,trTarget.magpie,trTarget.inner,trTarget.bull,trTarget.vBull].map((diameter,index)=><circle key={index} cx="200" cy="200" r={diameter*scale/2} fill="none" stroke={diameter < trTarget.aimingMark ? '#fff' : '#111827'} strokeWidth={index===4?0.8:1.5}/>)}
@@ -114,6 +115,7 @@ export function TargetDiagram({distance, unit, shots, discipline = 'fclass', leg
       <button type="button" className="btn" onClick={()=>setZoom(value=>Math.min(4,value*2))} disabled={zoom===4}>Zoom in</button>
     </div>
     {zoom>1&&<p className="target-zoom-help">Drag the target background to pan. Tap to add a mark; drag an existing mark to move it.</p>}
-    <div ref={viewport} className="target-viewport" role="region" aria-label="Target view" tabIndex={zoom>1?0:undefined}>{diagram}</div>
+    <div ref={viewport} className={ringsBeyondFrame ? 'target-viewport target-long-range-tr' : 'target-viewport'} role="region" aria-label="Target view" tabIndex={zoom>1?0:undefined}>{diagram}</div>
+    {ringsBeyondFrame&&<p className="target-zoom-help">Marks outside the dashed rectangle count as misses, even inside a ring.</p>}
   </>
 }

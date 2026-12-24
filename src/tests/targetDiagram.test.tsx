@@ -24,15 +24,24 @@ describe('target diagram', () => {
     expect(history).not.toContain('aria-label="Target zoom"')
   })
 
-  it('renders the full long-range TR target rings over the hit frame with a ring rather than a filled V-bull', () => {
-    const target = getTRTarget(1000, 'yds')!
+  it.each([800, 900, 1000])('shows all five TR rings on a continuous face with a distinct hit boundary at %i yards', distance => {
+    const target = getTRTarget(distance, 'yds')!
     const scale = trScale(target)
-    const markup = renderToStaticMarkup(<TargetDiagram discipline="tr" distance={1000} unit="yds" shots={[]} />)
-    expect(markup).toContain('Bisley TR target at 1000 yards')
+    const markup = renderToStaticMarkup(<TargetDiagram discipline="tr" distance={distance} unit="yds" shots={[]} onClick={()=>{}} />)
+    expect(markup).toContain(`Bisley TR target at ${distance} yards`)
     expect(markup).not.toContain('clip-path')
+    expect(markup).toContain('<rect width="400" height="400" fill="#fff"')
     expect(markup).toContain(`width="${target.width*scale}" height="${target.height*scale}" fill="#fff"`)
-    expect(markup).toContain(`r="${target.outer*scale/2}"`)
-    expect(markup).not.toContain('fill="#fff" strokeWidth="1.5"></circle>')
+    expect(markup).toMatch(/<rect [^>]*stroke-dasharray=/)
+    for (const diameter of [target.outer, target.magpie, target.inner, target.bull, target.vBull]) {
+      expect(markup).toContain(`cx="200" cy="200" r="${diameter*scale/2}" fill="none"`)
+    }
     expect(markup).toContain('stroke-width="0.8"')
+  })
+
+  it('keeps the solid hit frame where all TR rings fit inside it', () => {
+    const markup = renderToStaticMarkup(<TargetDiagram discipline="tr" distance={600} unit="yds" shots={[]} />)
+    expect(markup).toContain('fill="#f5f1df"')
+    expect(markup).not.toContain('stroke-dasharray')
   })
 })

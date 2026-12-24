@@ -1036,6 +1036,11 @@ select option {
   border-radius: 0;
 }
 
+.target-long-range-tr {
+  /* Leave space for the sticky header and, on phones, the bottom navigation. */
+  max-width: max(200px, calc(100svh - 82px));
+}
+
 .target-marker-list {
   display: flex;
   flex-wrap: wrap;
@@ -1183,6 +1188,10 @@ figcaption {
 }
 
 @media (max-width: 899px) {
+  .target-long-range-tr {
+    max-width: max(200px, calc(100svh - 82px - 68px - env(safe-area-inset-bottom)));
+  }
+
   .dope-editor-head {
     display: none;
   }

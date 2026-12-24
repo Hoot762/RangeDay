@@ -10,6 +10,8 @@ Tap the target to record an estimated score. Use the zoom buttons for a closer v
 
 Choose TR in Log or use **New TR Shoot** for the Bisley Target Rifle target. Its dimensions follow the [2026 NRA Handbook, Appendix V](https://nra.org.uk/wp-content/uploads/NRA-Handbook-2026-volumes-1-3-the-Bisley-bible-complete.pdf#page=119); 400-yard TR targets are not available at Bisley. TR sessions are included in full backups and have a separate CSV export.
 
+Selecting 800, 900 or 1000 yards in TR opens the full target at 1×. The rings extend above and below the dashed hit rectangle. Marks outside that rectangle still count as misses.
+
 ## Dashboard
 
 The Dashboard lists sessions, manual rounds and cleaning entries. Filter by type, rifle, date or search text, then select an entry to view its details and any saved target marks or photos. History remains available as before.
