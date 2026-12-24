@@ -564,12 +564,25 @@ a {
 .dope-editor-row select {
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   min-height: 44px;
   padding: 9px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface-solid);
   color: var(--text);
+}
+
+.form input[type="date"],
+.dashboard-filters input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.form input[type="date"]::-webkit-date-and-time-value,
+.dashboard-filters input[type="date"]::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
 }
 
 .form textarea,
@@ -1080,6 +1093,16 @@ select option {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px 14px;
+  margin: 10px 0;
+}
+
+.dashboard-filters label {
+  margin: 0;
+}
+
+.dashboard-filters input,
+.dashboard-filters select {
+  height: 44px;
 }
 
 .dashboard-list-heading {

@@ -69,6 +69,10 @@ export async function clearSampleData() {
       await table.filter(row => Boolean(row.isSample)).delete()
   })
 }
+export async function setRifleArchived(id: string, archived: boolean) {
+  const updated = await db.rifles.update(id, {archived, updatedAt:new Date().toISOString()})
+  if (!updated) throw new Error('Rifle not found.')
+}
 export async function deleteRifle(id: string) {
   await db.transaction(
     'rw',

@@ -4,8 +4,8 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Home, Crosshair, Target, Settings, History, Shield, Sun, Moon, Plus, Download, Trash2, Camera, ChevronRight, LayoutDashboard } from 'lucide-react'
 import { db } from './db/database'
 import { markSeededOnce, seedIfNeeded } from './db/seed'
-import { saveFClass, savePRS, deleteFClass, deletePRS, deleteRifle, clearSampleData } from './db/repositories'
-import { calculateFClass, aggregatePRSStages, roundsSinceCleaning } from './utils/scoring'
+import { saveFClass, savePRS, deleteFClass, deletePRS, deleteRifle, setRifleArchived, clearSampleData } from './db/repositories'
+import { calculateFClass, getConvertedSighterIndices, getScorecardScores, aggregatePRSStages, roundsSinceCleaning } from './utils/scoring'
 import type { BarrelLog, PhotoRow, FClassShoot, PRSMatch, Rifle, DopeCard, Score, TargetShot } from './types/models'
 import { chooseBackupDestination, saveBlob } from './utils/fileIO'
 import { downloadCsv, toCsv } from './utils/csv'
@@ -31,7 +31,7 @@ export default function App(){
  return <div className="app-shell">
   <aside className="desktop-nav"><button className="brand" onClick={()=>setTab('Home')}><Crosshair/><span>Range Day</span></button>{tabs.map(t=><button key={t} className={tab===t?'nav-active':''} onClick={()=>setTab(t)}>{iconFor(t)}<span>{t}</span></button>)}</aside>
   <main className="main-content"><header className="topbar"><div><p className="eyebrow">Precision rifle log</p><h1>{tab}</h1></div><div className="flex gap-2"><button className="icon-btn" aria-label="Toggle theme" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?<Sun/>:<Moon/>}</button><button className="icon-btn" aria-label="Settings" onClick={()=>setTab('Settings')}><Settings/></button></div></header>
-   {tab==='Home'&&<HomePage setTab={setTab} setLogKind={setLogKind} rifles={rifles} logs={logs} fclasses={fclasses} prs={prs} photos={photos}/>} {tab==='Dashboard'&&<DashboardPage fclasses={fclasses} prs={prs} rifles={rifles} photos={photos} logs={logs}/>} {tab==='Log'&&<LogPage rifles={rifles} initialKind={logKind}/>} {tab==='DOPE'&&<DopePage rifles={rifles} cards={dope}/>} {tab==='Rifles'&&<RiflePage rifles={rifles} logs={logs}/>} {tab==='History'&&<HistoryPage fclasses={fclasses} prs={prs} rifles={rifles} photos={photos}/>} {tab==='Settings'&&<SettingsPage/>}
+   {tab==='Home'&&<HomePage setTab={setTab} setLogKind={setLogKind} rifles={rifles.filter(r=>!r.archived)} logs={logs} fclasses={fclasses} prs={prs} photos={photos}/>} {tab==='Dashboard'&&<DashboardPage fclasses={fclasses} prs={prs} rifles={rifles} photos={photos} logs={logs}/>} {tab==='Log'&&<LogPage rifles={rifles.filter(r=>!r.archived)} initialKind={logKind}/>} {tab==='DOPE'&&<DopePage rifles={rifles} cards={dope}/>} {tab==='Rifles'&&<RiflePage rifles={rifles} logs={logs}/>} {tab==='History'&&<HistoryPage fclasses={fclasses} prs={prs} rifles={rifles} photos={photos}/>} {tab==='Settings'&&<SettingsPage/>}
   </main><nav className="mobile-nav">{tabs.map(t=><button key={t} className={tab===t?'nav-active':''} onClick={()=>setTab(t)}>{iconFor(t)}<span>{t}</span></button>)}</nav>{import.meta.env.PROD&&<UpdateNotice needRefresh={needRefresh} onReload={updateServiceWorker} onDismiss={()=>setNeedRefresh(false)}/>}
  </div>
 }
@@ -77,19 +77,23 @@ function FClassForm({rifles,discipline}:{rifles:Rifle[];discipline:'fclass'|'tr'
   setUndoStack([])
  }
  const selectedShot=targetShots.find(shot=>shot.phase===selectedTarget?.phase&&shot.index===selectedTarget.index)
- const calc=calculateFClass({sightersCount:2,scoringShotsCount:scores.length,convertedMode:mode,blowOffRounds:blow,sighterScores:sighters,scoringScores:scores})
+ const convertedSighterIndices=getConvertedSighterIndices(mode,sighters)
+ const scorecardScores=getScorecardScores(mode,sighters,scores)
+ function firstOpenScoringIndex(from=0){return scores.findIndex((score,index)=>index>=from&&index>=convertedSighterIndices.length&&!score)}
+ function changeConversionMode(next:typeof mode){if(next!==mode&&scores.some(Boolean)){setSaveStatus('Undo scoring shots before changing convertible sighters.');return}setMode(next);setSaveStatus('')}
+ function changeSighter(index:number,score:Score|''){if(scores.some(Boolean)){setSaveStatus('Undo scoring shots before changing sighters.');return}setSighters(values=>values.map((value,i)=>i===index?score:value));setTargetShots(shots=>shots.filter(shot=>!(shot.phase==='sighter'&&shot.index===index)));setUndoStack([]);if(index===1&&score&&mode==='s1_only')setMode('none');setSaveStatus('')}
+ const calc=calculateFClass({sightersCount:2,scoringShotsCount:scores.length,convertedMode:mode,blowOffRounds:blow,sighterScores:sighters,scoringScores:scorecardScores})
  async function addPhotos(files:FileList|null){if(!files?.length)return;setPhotoBusy(true);setPhotoStatus('Compressing…');try{for(const file of Array.from(files)){const {blob,width,height}=await compressPhoto(file);await db.photos.put({id:crypto.randomUUID(),parentType:'fclass',parentId:shootId,blob,mimeType:'image/jpeg',width,height,createdAt:new Date().toISOString()})}setPhotoStatus(`${files.length} photo(s) attached`)}catch(error){setPhotoStatus(`Photo upload failed; some photos may have been attached: ${error instanceof Error?error.message:'Unknown error'}`)}finally{setPhotoBusy(false)}}
  async function save(){
   if(!rifle){setSaveStatus('Choose a rifle before saving.');return}
   if(!date){setSaveStatus('Choose a date before saving.');return}
   if(!Number.isInteger(blow)||blow<0){setSaveStatus('Blow-off rounds must be a non-negative whole number.');return}
-  if(mode!=='none'){setSaveStatus('Converted sighters are temporarily unavailable because score-slot mapping needs correction.');return}
   try{
-   await saveFClass({id:shootId,title:discipline==='tr'?'TR Session':'F-Class Session',date,rifleId,barrelId:rifle.activeBarrelId,division:discipline==='tr'?'TR':'F/TR',distance:targetDistance,distanceUnit:'yds',sightersCount:2,scoringShotsCount:scores.length,convertedMode:mode,blowOffRounds:blow,sighterScores:sighters,scoringScores:scores,targetShots,targetDiagram:discipline==='tr'?BISLEY_TR_DIAGRAM:BISLEY_F_CLASS_DIAGRAM,weather:{},ammo:{},createdAt,updatedAt:new Date().toISOString(),...calc})
+   await saveFClass({id:shootId,title:discipline==='tr'?'TR Session':'F-Class Session',date,rifleId,barrelId:rifle.activeBarrelId,division:discipline==='tr'?'TR':'F/TR',distance:targetDistance,distanceUnit:'yds',sightersCount:2,scoringShotsCount:scores.length,convertedMode:mode,blowOffRounds:blow,sighterScores:sighters,scoringScores:scorecardScores,targetShots,targetDiagram:discipline==='tr'?BISLEY_TR_DIAGRAM:BISLEY_F_CLASS_DIAGRAM,weather:{},ammo:{},createdAt,updatedAt:new Date().toISOString(),...calc})
    setSaveStatus('Shoot and target marks saved on this device.')
   }catch(error){setSaveStatus(`Could not save shoot: ${error instanceof Error?error.message:'Unknown error'}`)}
  }
- function startShoot(){setShootMode(true);setTargetMode(false);setPhase('sighter');setSighterIndex(0);setScoringIndex(scores.findIndex(s=>!s));setUndoStack([])}
+ function startShoot(){setShootMode(true);setTargetMode(false);setPhase('sighter');setSighterIndex(0);setScoringIndex(firstOpenScoringIndex());setUndoStack([])}
  function recordScore(score:Score){
   if(phase==='sighter'){
    const index=sighterIndex
@@ -98,24 +102,24 @@ function FClassForm({rifles,discipline}:{rifles:Rifle[];discipline:'fclass'|'tr'
    setUndoStack(stack=>[...stack,()=>{setSighters(a=>a.map((v,i)=>i===index?previous:v));if(previousMark)setTargetShots(a=>[...a,previousMark]);setPhase('sighter');setSighterIndex(index)}])
    setSighters(a=>a.map((v,i)=>i===index?score:v))
    setTargetShots(a=>a.filter(t=>!(t.phase==='sighter'&&t.index===index)))
-   if(index===0){setSighterIndex(1)} else {setPhase('scoring');setScoringIndex(scores.findIndex(s=>!s))}
+   if(index===0){setSighterIndex(1)} else {setPhase('scoring');setScoringIndex(firstOpenScoringIndex())}
   } else {
    const index=scoringIndex
-   if(index<0||index>=scores.length)return
+   if(index<0||index>=scores.length||index<convertedSighterIndices.length)return
    const previous=scores[index]||''
    const previousMark=targetShots.find(t=>t.phase==='scoring'&&t.index===index)
    setUndoStack(stack=>[...stack,()=>{setScores(a=>a.map((v,i)=>i===index?previous:v));if(previousMark)setTargetShots(a=>[...a,previousMark]);setPhase('scoring');setScoringIndex(index)}])
    setScores(a=>a.map((v,i)=>i===index?score:v))
    setTargetShots(a=>a.filter(t=>!(t.phase==='scoring'&&t.index===index)))
-   const next=scores.findIndex((v,i)=>i>index&&!v)
+   const next=firstOpenScoringIndex(index+1)
    setScoringIndex(next<0?-1:next)
   }
  }
- function skipSighter(){if(phase!=='sighter')return;setSaveStatus('');setSighters(a=>a.map((v,i)=>i===sighterIndex?'':v));setTargetShots(a=>a.filter(t=>!(t.phase==='sighter'&&t.index===sighterIndex)));if(sighterIndex===0)setSighterIndex(1);else {setPhase('scoring');setScoringIndex(scores.findIndex(s=>!s))}}
+ function skipSighter(){if(phase!=='sighter')return;setSaveStatus('');setSighters(a=>a.map((v,i)=>i===sighterIndex?'':v));setTargetShots(a=>a.filter(t=>!(t.phase==='sighter'&&t.index===sighterIndex)));if(sighterIndex===0)setSighterIndex(1);else {setPhase('scoring');setScoringIndex(firstOpenScoringIndex())}}
  function undo(){const action=undoStack.at(-1);if(!action)return;action();setSaveStatus('');setUndoStack(stack=>stack.slice(0,-1))}
- function startTarget(){if(targetMode)return;const nextSighter=sighters.findIndex(s=>!s);setShootMode(false);setTargetMode(true);setPhase(nextSighter<0?'scoring':'sighter');setSighterIndex(nextSighter<0?0:nextSighter);setScoringIndex(scores.findIndex(s=>!s));setUndoStack([])}
+ function startTarget(){if(targetMode)return;const nextSighter=sighters.findIndex(s=>!s);setShootMode(false);setTargetMode(true);setPhase(nextSighter<0?'scoring':'sighter');setSighterIndex(nextSighter<0?0:nextSighter);setScoringIndex(firstOpenScoringIndex());setUndoStack([])}
  function markTarget(event:MouseEvent<SVGSVGElement>){
-  if(phase==='scoring' && scoringIndex<0) return
+  if(phase==='scoring' && (scoringIndex<0||scoringIndex<convertedSighterIndices.length)) return
   const {x,y}=targetPoint(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect())
   const score=discipline==='tr'?estimateTRTargetScore(targetDistance,'yds',x,y):estimateTargetScore(targetDistance,'yds',x,y)
   if(!score){setSaveStatus('Could not estimate a score for this target position.');return}
@@ -128,17 +132,17 @@ function FClassForm({rifles,discipline}:{rifles:Rifle[];discipline:'fclass'|'tr'
    setSighters(a=>a.map((v,i)=>i===index?score:v))
    setTargetShots(a=>[...a.filter(t=>!(t.phase==='sighter'&&t.index===index)),{phase:'sighter',index,x,y,score}])
    setSelectedTarget({phase:'sighter',index})
-   if(index===0)setSighterIndex(1);else {setPhase('scoring');setScoringIndex(scores.findIndex(s=>!s))}
+   if(index===0)setSighterIndex(1);else {setPhase('scoring');setScoringIndex(firstOpenScoringIndex())}
   }else{
    const index=scoringIndex
-   if(index<0||index>=scores.length)return
+   if(index<0||index>=scores.length||index<convertedSighterIndices.length)return
    const previous=scores[index] || ''
    const previousMark=targetShots.find(t=>t.phase==='scoring'&&t.index===index)
    setUndoStack(stack=>[...stack,()=>{setScores(a=>a.map((v,i)=>i===index?previous:v));setTargetShots(a=>[...a.filter(t=>!(t.phase==='scoring'&&t.index===index)),...(previousMark?[previousMark]:[])]);setSelectedTarget(previousMark?{phase:'scoring',index}:null);setPhase('scoring');setScoringIndex(index)}])
    setScores(a=>a.map((v,i)=>i===index?score:v))
    setTargetShots(a=>[...a.filter(t=>!(t.phase==='scoring'&&t.index===index)),{phase:'scoring',index,x,y,score}])
    setSelectedTarget({phase:'scoring',index})
-   const next=scores.findIndex((v,i)=>i>index&&!v)
+   const next=firstOpenScoringIndex(index+1)
    setScoringIndex(next<0?-1:next)
   }
  }
@@ -157,23 +161,23 @@ function FClassForm({rifles,discipline}:{rifles:Rifle[];discipline:'fclass'|'tr'
   if(!score){setSaveStatus('Could not estimate a score for this target position.');return}
   updateTargetShot(shot,point,score)
  }
- function enterScoring(){setPhase('scoring');setScoringIndex(scores.findIndex(s=>!s))}
+ function enterScoring(){setPhase('scoring');setScoringIndex(firstOpenScoringIndex())}
 
  return <div className="card form"><h2>{discipline==='tr'?'TR':'F-Class'} Session</h2>
   <div className="mode-tabs"><button className={!shootMode&&!targetMode?'active':''} onClick={()=>{setShootMode(false);setTargetMode(false)}}>Details & Scores</button><button className={shootMode?'active':''} onClick={startShoot}>Rapid Pad</button><button className={targetMode?'active':''} onClick={startTarget}>Target View</button></div>
-  <div className="grid-inputs"><label>Date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Preset<select value={preset} onChange={e=>changePreset(e.target.value)}><option>2+15</option><option>2+20</option><option>2+12</option><option>2+10</option></select></label><label>Rifle<select value={rifleId} onChange={e=>setRifleId(e.target.value)}>{rifles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Convertible sighters<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="none">None</option><option value="s2" disabled>Convert S2</option><option value="both" disabled>Convert both</option><option value="s1_only" disabled>Convert S1 only</option></select></label></div><p className="status-amber">Converted sighters are temporarily disabled to avoid incorrect scores and round counts.</p>
-  {!shootMode&&!targetMode&&<div className="flex gap-2"><label>S1<select value={sighters[0]} onChange={e=>{setSighters([e.target.value as Score|'',sighters[1]||'']);setTargetShots(shots=>shots.filter(shot=>!(shot.phase==='sighter'&&shot.index===0)));setUndoStack([])}}><option value="">—</option>{['V','5','4','3','2','1','M'].map(s=><option key={s}>{s}</option>)}</select></label><label>S2<select value={sighters[1]} onChange={e=>{const next=e.target.value as Score|'';setSighters([sighters[0]||'',next]);setTargetShots(shots=>shots.filter(shot=>!(shot.phase==='sighter'&&shot.index===1)));setUndoStack([]);if(next&&mode==='s1_only')setMode('none')}}><option value="">—</option>{['V','5','4','3','2','1','M'].map(s=><option key={s}>{s}</option>)}</select></label></div>}
+  <div className="grid-inputs"><label>Date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Preset<select value={preset} onChange={e=>changePreset(e.target.value)}><option>2+15</option><option>2+20</option><option>2+12</option><option>2+10</option></select></label><label>Rifle<select value={rifleId} onChange={e=>setRifleId(e.target.value)}>{rifles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Convertible sighters<select value={mode} onChange={e=>changeConversionMode(e.target.value as typeof mode)}><option value="none">None</option><option value="s2">Convert S2</option><option value="both">Convert both</option><option value="s1_only">Convert S1 only</option></select></label></div>
+  {!shootMode&&!targetMode&&<div className="flex gap-2"><label>S1<select value={sighters[0]} onChange={e=>changeSighter(0,e.target.value as Score|'')}><option value="">—</option>{['V','5','4','3','2','1','M'].map(s=><option key={s}>{s}</option>)}</select></label><label>S2<select value={sighters[1]} onChange={e=>changeSighter(1,e.target.value as Score|'')}><option value="">—</option>{['V','5','4','3','2','1','M'].map(s=><option key={s}>{s}</option>)}</select></label></div>}
   {targetMode?<div className="target-screen"><div className="shoot-progress"><span>{phase==='sighter'?`Sighter ${sighterIndex+1} of 2`:scoringIndex>=0?`Shot ${scoringIndex+1} of ${scores.length}`:'Scoring complete'}</span><strong>{calc.totalScore}.{calc.totalVs}V</strong></div><label>Range<select disabled={targetShots.length>0} value={targetDistance} onChange={e=>setTargetDistance(Number(e.target.value))}>{(discipline==='tr'?TR_DISTANCES:F_CLASS_DISTANCES).map(d=><option key={d} value={d}>{d} yd</option>)}</select></label><p>Bisley {discipline==='tr'?'TR':'F-Class'} ring proportions from the <a href={`https://nra.org.uk/wp-content/uploads/NRA-Handbook-2026-volumes-1-3-the-Bisley-bible-complete.pdf#page=${discipline==='tr'?119:120}`} target="_blank" rel="noreferrer">2026 NRA Handbook, Appendix V</a>. Tap to add a shot; hold and drag a mark to move it. Scores are estimates based on the mark's centre, without bullet diameter. Check and adjust against the official scorecard. Clear marks before changing range.</p>
    <TargetDiagram discipline={discipline} distance={targetDistance} unit="yds" shots={targetShots} selected={selectedTarget} onClick={markTarget} onSelectShot={shot=>setSelectedTarget({phase:shot.phase,index:shot.index})} onMoveShot={moveTargetShot}/>
    <div className="target-marker-list">{targetShots.map((shot)=><button key={`${shot.phase}-${shot.index}`} className="target-chip" aria-pressed={shot.phase===selectedTarget?.phase&&shot.index===selectedTarget.index} onClick={()=>setSelectedTarget({phase:shot.phase,index:shot.index})}>{shot.phase==='sighter'?`S${shot.index+1}`:shot.index+1}: {shot.score}</button>)}</div>
    {selectedShot&&<div className="target-adjust" role="group" aria-label="Adjust selected shot score"><p>Selected {selectedShot.phase==='sighter'?`Sighter ${selectedShot.index+1}`:`Shot ${selectedShot.index+1}`}: <strong>{selectedShot.score}</strong>. Adjust if needed:</p><div className="score-pad">{(['V','5','4','3','2','1','M'] as Score[]).map(score=><button key={score} aria-pressed={score===selectedShot.score} onClick={()=>updateTargetShot(selectedShot,{x:selectedShot.x,y:selectedShot.y},score)}>{score}</button>)}</div></div>}
    <div className="shoot-actions"><button className="btn" onClick={undo} disabled={!undoStack.length}>Undo</button>{phase==='sighter'?<button className="btn" onClick={skipSighter}>Skip Sighter</button>:<button className="btn" onClick={enterScoring}>Jump to scoring</button>}<button className="btn" onClick={()=>{setSaveStatus('');setTargetShots([]);setSelectedTarget(null);setSighters(['','']);setScores(a=>a.map(()=>''));setPhase('sighter');setSighterIndex(0);setScoringIndex(0);setUndoStack([])}}>Clear marks</button></div>
-  </div>:shootMode?<div className="shoot-screen"><div className="shoot-progress"><span>{phase==='sighter'?`Sighter ${sighterIndex+1} of 2`:`Shot ${scoringIndex>=0?scoringIndex+1:scores.length} of ${scores.length}`}</span><strong>{calc.totalScore}.{calc.totalVs}V</strong></div>
-   <div className="sighter-status"><span className={(mode==='s2'||mode==='both'||mode==='s1_only')&&sighters[0]? 'converted':''}>S1 <b>{sighters[0]||'—'}</b></span><span className={(mode==='s2'||mode==='both')&&sighters[1]? 'converted':''}>S2 <b>{sighters[1]||'—'}</b></span></div>
+  </div>:shootMode?<div className="shoot-screen"><div className="shoot-progress"><span>{phase==='sighter'?`Sighter ${sighterIndex+1} of 2`:scoringIndex>=0?`Shot ${scoringIndex+1} of ${scores.length}`:'Scoring complete'}</span><strong>{calc.totalScore}.{calc.totalVs}V</strong></div>
+   <div className="sighter-status"><span className={convertedSighterIndices.includes(0)?'converted':''}>S1 <b>{sighters[0]||'—'}</b></span><span className={convertedSighterIndices.includes(1)?'converted':''}>S2 <b>{sighters[1]||'—'}</b></span></div>
    <div className="score-pad shoot-pad">{(['V','5','4','3','2','1','M'] as Score[]).map(s=><button key={s} className={`score-${s.toLowerCase()}`} onClick={()=>recordScore(s)}>{s}</button>)}</div>
-   <div className="shoot-actions"><button className="btn" onClick={undo} disabled={!undoStack.length}>Undo</button>{phase==='sighter'?<button className="btn" onClick={skipSighter}>Skip Sighter</button>:<button className="btn" onClick={()=>setScoringIndex(scores.findIndex((v,i)=>i>=scoringIndex&&!v))}>Keep position</button>}<button className="btn" onClick={enterScoring}>Jump to scoring</button></div>
-  </div>:<div className="score-pad">{(['V','5','4','3','2','1','M'] as Score[]).map(s=><button key={s} onClick={()=>{const i=scores.findIndex(x=>!x);if(i>=0)setScores(a=>a.map((x,j)=>j===i?s:x))}}>{s}</button>)}</div>}
-  <div className="shot-grid">{scores.map((x,i)=><button className={x?'filled':''} key={i} onClick={()=>{setShootMode(true);setTargetMode(false);setPhase('scoring');setScoringIndex(i);}}>{i+1}<b>{x||'—'}</b></button>)}</div>
+   <div className="shoot-actions"><button className="btn" onClick={undo} disabled={!undoStack.length}>Undo</button>{phase==='sighter'?<button className="btn" onClick={skipSighter}>Skip Sighter</button>:<button className="btn" onClick={()=>setScoringIndex(firstOpenScoringIndex(scoringIndex))}>Keep position</button>}<button className="btn" onClick={enterScoring}>Jump to scoring</button></div>
+  </div>:<div className="score-pad">{(['V','5','4','3','2','1','M'] as Score[]).map(s=><button key={s} onClick={()=>{const i=firstOpenScoringIndex();if(i>=0)setScores(a=>a.map((x,j)=>j===i?s:x))}}>{s}</button>)}</div>}
+  <div className="shot-grid">{scorecardScores.map((x,i)=><button className={x?'filled':''} key={i} disabled={i<convertedSighterIndices.length} onClick={()=>{setShootMode(true);setTargetMode(false);setPhase('scoring');setScoringIndex(i);}}>{i+1}<b>{x||'—'}</b></button>)}</div>
   <label>Blow-off rounds<input inputMode="numeric" type="number" value={blow} onChange={e=>setBlow(Number(e.target.value))}/></label>
   <div className="score-summary"><strong>{calc.totalScore}.{calc.totalVs}V / {calc.maxScore}.{calc.maxVs}V</strong><span>{calc.totalRoundsFired} rounds fired</span></div>
   <div className="grid-buttons"><label className="btn" style={{textAlign:'center'}}>Take Photo<input disabled={photoBusy} hidden type="file" accept="image/*" capture="environment" onChange={e=>addPhotos(e.target.files)}/></label><label className="btn" style={{textAlign:'center'}}>Choose from Library<input disabled={photoBusy} hidden type="file" accept="image/*" multiple onChange={e=>addPhotos(e.target.files)}/></label></div>{photoStatus&&<p role="status">{photoStatus}</p>}<button className="btn primary" disabled={photoBusy} onClick={save}>Save Shoot</button>{saveStatus&&<p role="status">{saveStatus}</p>}
@@ -192,9 +196,11 @@ function DopePage({rifles,cards}:{rifles:Rifle[];cards:DopeCard[]}){
  const [autoStart,setAutoStart]=useState(100)
  const [autoEnd,setAutoEnd]=useState(1000)
  const [autoStep,setAutoStep]=useState(100)
- const card=cards.find(c=>c.rifleId===selected)
- if(!rifles.length)return <div className="card">Add a rifle first.</div>
- return <DopeEditor key={`${selected}:${card?JSON.stringify(card):'new'}`} rifles={rifles} cards={cards} card={card} selected={selected} onSelect={setSelected} saveStatus={saveStatus} setSaveStatus={setSaveStatus} autoStart={autoStart} setAutoStart={setAutoStart} autoEnd={autoEnd} setAutoEnd={setAutoEnd} autoStep={autoStep} setAutoStep={setAutoStep}/>
+ const availableRifles=rifles.filter(r=>!r.archived||cards.some(c=>c.rifleId===r.id))
+ const selectedId=availableRifles.some(r=>r.id===selected)?selected:availableRifles[0]?.id||''
+ const card=cards.find(c=>c.rifleId===selectedId)
+ if(!availableRifles.length)return <div className="card">Add or restore a rifle first.</div>
+ return <DopeEditor key={`${selectedId}:${card?JSON.stringify(card):'new'}`} rifles={availableRifles} cards={cards} card={card} selected={selectedId} onSelect={setSelected} saveStatus={saveStatus} setSaveStatus={setSaveStatus} autoStart={autoStart} setAutoStart={setAutoStart} autoEnd={autoEnd} setAutoEnd={setAutoEnd} autoStep={autoStep} setAutoStep={setAutoStep}/>
 }
 
 function DopeEditor({rifles,cards,card,selected,onSelect,saveStatus,setSaveStatus,autoStart,setAutoStart,autoEnd,setAutoEnd,autoStep,setAutoStep}:{
@@ -219,7 +225,7 @@ function DopeEditor({rifles,cards,card,selected,onSelect,saveStatus,setSaveStatu
  function addRow(){setSaveStatus('');setDraft(d=>d?{...d,rows:[...d.rows,{id:crypto.randomUUID(),distance:d.rows.length?Math.max(...d.rows.map(r=>r.distance))+100:100,elevation:'',wind:'',status:'Calculated'}]}:d)}
  function autoGenerate(){setSaveStatus('');setDraft(d=>d?{...d,rows:Array.from({length:Math.max(0,Math.floor((Math.max(autoStart,autoEnd)-Math.min(autoStart,autoEnd))/Math.max(1,autoStep))+1)},(_,i)=>{const distance=Math.min(autoStart,autoEnd)+i*Math.max(1,autoStep);return{id:crypto.randomUUID(),distance,elevation:'',wind:'',status:'Calculated' as const}})}:d)}
  async function duplicateFrom(){const source=cards.find(c=>c.rifleId!==selected);if(!source||!draft)return;setSaveStatus('');const copy=structuredClone(source);setDraft({id:draft.id,rifleId:selected,zeroDistance:copy.zeroDistance,distanceUnit:copy.distanceUnit,adjustmentUnit:copy.adjustmentUnit,windReference:copy.windReference,conditionsNote:copy.conditionsNote,muzzleVelocity:copy.muzzleVelocity,rows:copy.rows.map(r=>({...r,id:crypto.randomUUID()})),updatedAt:new Date().toISOString(),isSample:copy.isSample})}
- return <div className="page-stack" onChange={()=>setSaveStatus('')}><div className="card"><label>Rifle<select value={selected} onChange={e=>onSelect(e.target.value)}>{rifles.map(r=><option value={r.id} key={r.id}>{r.name}</option>)}</select></label>
+ return <div className="page-stack" onChange={()=>setSaveStatus('')}><div className="card"><label>Rifle<select value={selected} onChange={e=>onSelect(e.target.value)}>{rifles.map(r=><option value={r.id} key={r.id}>{r.name}{r.archived?' (archived)':''}</option>)}</select></label>
   <div className="grid-inputs"><label>Zero distance<input inputMode="decimal" type="number" value={draft.zeroDistance} onChange={e=>setDraft(d=>d?{...d,zeroDistance:Number(e.target.value)}:d)}/></label><label>Distance unit<select value={draft.distanceUnit} onChange={e=>setDraft(d=>d?{...d,distanceUnit:e.target.value==='m'?'m':'yds'}:d)}><option value="yds">Yards</option><option value="m">Metres</option></select></label><label>Elevation unit<select value={draft.adjustmentUnit} onChange={e=>setDraft(d=>d?{...d,adjustmentUnit:e.target.value==='MIL'?'MIL':'MOA'}:d)}><option value="MOA">MOA</option><option value="MIL">MIL</option></select></label><label>Wind reference<input value={draft.windReference||''} onChange={e=>setDraft(d=>d?{...d,windReference:e.target.value}:d)}/></label><label>Muzzle velocity<input inputMode="decimal" type="number" value={draft.muzzleVelocity||''} onChange={e=>setDraft(d=>d?{...d,muzzleVelocity:e.target.value?Number(e.target.value):undefined}:d)}/></label></div>
   <label>Conditions / zero details<textarea value={draft.conditionsNote||''} onChange={e=>setDraft(d=>d?{...d,conditionsNote:e.target.value}:d)}/></label>
  </div>
@@ -236,7 +242,8 @@ function RiflePage({rifles,logs}:{rifles:Rifle[];logs:BarrelLog[]}){async functi
  async function addRifle(){const name=prompt('Rifle name');if(!name)return;const calibre=prompt('Calibre','308 Win')||'308 Win';const now=new Date().toISOString();await db.rifles.put({id:crypto.randomUUID(),name,calibre,activeBarrelId:crypto.randomUUID(),expectedBarrelLife:2500,cleaningInterval:150,createdAt:now,updatedAt:now})}
  async function markClean(r:Rifle){const date=prompt('Cleaning date',new Date().toISOString().slice(0,10))||new Date().toISOString().slice(0,10);await db.transaction('rw',db.barrelLogs,db.rifles,async()=>{await db.barrelLogs.put({id:crypto.randomUUID(),rifleId:r.id,barrelId:r.activeBarrelId,date,source:'manual',category:'Cleaning',rounds:0,createdAt:new Date().toISOString(),note:'Cleaning marker'});await db.rifles.update(r.id,{lastCleanedDate:date,updatedAt:new Date().toISOString()})})}
  async function swapBarrel(r:Rifle){if(!confirm(`Archive ${r.name}'s active barrel and start a fresh barrel at 0 rounds?`))return;const now=new Date().toISOString();const count=logs.filter(l=>l.rifleId===r.id&&l.barrelId===r.activeBarrelId).reduce((s,l)=>s+l.rounds,0);await db.transaction('rw',db.rifles,async()=>{const archive={id:r.activeBarrelId,finalRounds:count,archivedAt:now,notes:'Barrel archived from app'};await db.rifles.update(r.id,{activeBarrelId:crypto.randomUUID(),archivedBarrels:[...(r.archivedBarrels||[]),archive],updatedAt:now,lastCleanedDate:undefined,isSample:undefined})})}
- return <div className="page-stack"><div className="flex-between"><h2>Rifle armory</h2><button className="btn primary" onClick={addRifle}>Add rifle</button></div>{rifles.map(r=>{const count=logs.filter(l=>l.rifleId===r.id&&l.barrelId===r.activeBarrelId).reduce((s,l)=>s+l.rounds,0);const pct=Math.round(count/r.expectedBarrelLife*100);const clean=logs.filter(l=>l.rifleId===r.id&&l.category==='Cleaning').map(l=>l.date);const since=roundsSinceCleaning(logs.filter(l=>l.rifleId===r.id&&l.barrelId===r.activeBarrelId),clean);return <div className="card" key={r.id}><div className="flex-between"><div><h2>{r.name}</h2><p>{r.calibre} · {r.action||'Rifle'}</p></div><button className="btn" onClick={()=>addManual(r)}>Log rounds</button></div><div className="progress"><i style={{width:`${Math.min(pct,100)}%`}}/></div><p className="tabular mt-2">{count} rounds · {since} since last clean · {r.expectedBarrelLife-count} remaining</p><div className="flex gap-2 mt-2"><button className="btn" onClick={()=>markClean(r)}>Mark cleaned</button><button className="btn" onClick={()=>swapBarrel(r)}>Swap barrel</button><button className="btn danger" onClick={async()=>{try{await deleteRifle(r.id)}catch(error){alert(error instanceof Error?error.message:'Cannot delete rifle')}}}>Delete</button></div></div>})}</div>}
+ async function toggleArchive(r:Rifle){try{await setRifleArchived(r.id,!r.archived)}catch(error){alert(`Could not ${r.archived?'restore':'archive'} rifle: ${error instanceof Error?error.message:'Unknown error'}`)}}
+ return <div className="page-stack"><div className="flex-between"><h2>Rifle armory</h2><button className="btn primary" onClick={addRifle}>Add rifle</button></div>{[...rifles].sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)).map(r=>{const count=logs.filter(l=>l.rifleId===r.id&&l.barrelId===r.activeBarrelId).reduce((s,l)=>s+l.rounds,0);const pct=Math.round(count/r.expectedBarrelLife*100);const clean=logs.filter(l=>l.rifleId===r.id&&l.category==='Cleaning').map(l=>l.date);const since=roundsSinceCleaning(logs.filter(l=>l.rifleId===r.id&&l.barrelId===r.activeBarrelId),clean);return <div className="card" key={r.id}><div className="flex-between"><div><h2>{r.name}{r.archived?' (Archived)':''}</h2><p>{r.calibre} · {r.action||'Rifle'}</p></div>{!r.archived&&<button className="btn" onClick={()=>addManual(r)}>Log rounds</button>}</div><div className="progress"><i style={{width:`${Math.min(pct,100)}%`}}/></div><p className="tabular mt-2">{count} rounds · {since} since last clean · {r.expectedBarrelLife-count} remaining</p><div className="rifle-actions flex gap-2 mt-2">{!r.archived&&<><button className="btn" onClick={()=>markClean(r)}>Mark cleaned</button><button className="btn" onClick={()=>swapBarrel(r)}>Swap barrel</button></>}<button className="btn" onClick={()=>toggleArchive(r)}>{r.archived?'Restore':'Archive'}</button><button className="btn danger" onClick={async()=>{try{await deleteRifle(r.id)}catch(error){alert(error instanceof Error?error.message:'Cannot delete rifle')}}}>Delete</button></div></div>})}</div>}
 
 function PhotoPreview({photo}:{photo:PhotoRow}){
  const image=useRef<HTMLImageElement>(null)

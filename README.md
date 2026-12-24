@@ -10,6 +10,10 @@ Choose TR in Log or use **New TR Shoot** for the Bisley Target Rifle target. Its
 
 The Dashboard lists sessions, manual rounds and cleaning entries. Filter by type, rifle, date or search text, then select an entry to view its details and any saved target marks or photos. History remains available as before.
 
+## Rifles
+
+Archive a rifle from the Rifles screen to remove it from new shoot selections without deleting its history or DOPE card. Archived rifles remain visible on that screen and can be restored. Existing DOPE cards remain accessible; restore an archived rifle before creating a new card for it. Archive status is included in backups.
+
 ## Backups
 
 Save each session or DOPE card before exporting. In Settings, choose **Export full backup** for a JSON file containing local records, target marks and photos; keep a copy on another device. Theme and other browser preferences are not included. The data-only backup omits photos, and CSV exports are summaries rather than restorable backups.

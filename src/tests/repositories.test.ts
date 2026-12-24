@@ -1,9 +1,34 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { db } from '../db/database'
-import { clearSampleData, deleteRifle } from '../db/repositories'
+import { clearSampleData, deleteRifle, setRifleArchived } from '../db/repositories'
 
 const now = '2026-01-01T10:00:00.000Z'
+
+describe('rifle archiving', () => {
+  beforeEach(async () => { await db.delete(); await db.open() })
+  afterEach(async () => { await db.delete() })
+
+  it('archives and restores a rifle without changing its history', async () => {
+    await db.rifles.put({id:'rifle',name:'Test',calibre:'.308',activeBarrelId:'barrel',expectedBarrelLife:2500,cleaningInterval:150,createdAt:now,updatedAt:now})
+    const log = {id:'log',rifleId:'rifle',barrelId:'barrel',date:'2026-01-01',source:'manual' as const,category:'Shoot',rounds:10,createdAt:now}
+    await db.barrelLogs.put(log)
+
+    await setRifleArchived('rifle', true)
+    expect(await db.rifles.get('rifle')).toMatchObject({archived:true,activeBarrelId:'barrel'})
+    expect((await db.rifles.get('rifle'))?.updatedAt).not.toBe(now)
+    expect(await db.barrelLogs.get('log')).toEqual(log)
+    await expect(deleteRifle('rifle')).rejects.toThrow('Cannot delete a rifle with historical data')
+
+    await setRifleArchived('rifle', false)
+    expect(await db.rifles.get('rifle')).toMatchObject({archived:false,activeBarrelId:'barrel'})
+    expect(await db.barrelLogs.get('log')).toEqual(log)
+  })
+
+  it('reports an attempt to archive a missing rifle', async () => {
+    await expect(setRifleArchived('missing', true)).rejects.toThrow('Rifle not found.')
+  })
+})
 
 describe('deleteRifle', () => {
   beforeEach(async () => {

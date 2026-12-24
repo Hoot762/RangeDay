@@ -3,10 +3,23 @@ import type { ConvertedMode, Score } from '../types/models'
 export function scorePoints(score: Score | '') { if (score === 'V' || score === '5') return 5; if (score === 'M' || !score) return 0; return Number(score) }
 export function scoreVs(score: Score | '') { return score === 'V' ? 1 : 0 }
 
+export function getConvertedSighterIndices(convertedMode: ConvertedMode, sighterScores: (Score|'')[]) {
+  if (convertedMode === 'both') return sighterScores.flatMap((score, index) => score ? [index] : [])
+  if (convertedMode === 's2' && sighterScores[1]) return [1]
+  if (convertedMode === 's1_only' && !sighterScores[1] && sighterScores[0]) return [0]
+  return []
+}
+
+export function getScorecardScores(convertedMode: ConvertedMode, sighterScores: (Score|'')[], scoringScores: (Score|'')[]) {
+  const converted = getConvertedSighterIndices(convertedMode, sighterScores)
+  return scoringScores.map((score, index) => {
+    const sighterIndex = converted[index]
+    return sighterIndex === undefined ? score : sighterScores[sighterIndex] ?? ''
+  })
+}
+
 export function calculateFClass(input: { sightersCount:number; scoringShotsCount:number; convertedMode:ConvertedMode; blowOffRounds:number; sighterScores:(Score|'')[]; scoringScores:(Score|'')[] }) {
-  const converted = new Set<number>()
-  if ((input.convertedMode === 's2' || input.convertedMode === 'both') && input.sighterScores[1]) converted.add(1)
-  if ((input.convertedMode === 'both' || (input.convertedMode === 's1_only' && !input.sighterScores[1])) && input.sighterScores[0]) converted.add(0)
+  const converted = new Set(getConvertedSighterIndices(input.convertedMode, input.sighterScores))
   const convertedCount = converted.size
   const scoringShotsEntered = input.scoringScores.filter(Boolean).length
   const nonConvertedSightersFired = input.sighterScores.filter((score, i) => score && !converted.has(i)).length

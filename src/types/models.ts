@@ -3,7 +3,7 @@ export type ConvertedMode = 'none' | 's2' | 'both' | 's1_only'
 export type ParentType = 'fclass' | 'prs_match' | 'prs_stage'
 
 export interface Rifle {
-  id: string; name: string; calibre: string; action?: string; barrelMaker?: string; barrelContour?: string; barrelLength?: string; barrelTwist?: string; optic?: string; reticle?: string; unitPref?: 'MIL'|'MOA'; distanceUnit?: 'yds'|'m'; zeroDistance?: number; expectedBarrelLife: number; cleaningInterval: number; notes?: string; activeBarrelId: string; archivedBarrels?: ArchivedBarrel[]; lastCleanedDate?: string; createdAt: string; updatedAt: string; isSample?: boolean
+  id: string; name: string; calibre: string; action?: string; barrelMaker?: string; barrelContour?: string; barrelLength?: string; barrelTwist?: string; optic?: string; reticle?: string; unitPref?: 'MIL'|'MOA'; distanceUnit?: 'yds'|'m'; zeroDistance?: number; expectedBarrelLife: number; cleaningInterval: number; notes?: string; activeBarrelId: string; archivedBarrels?: ArchivedBarrel[]; archived?: boolean; lastCleanedDate?: string; createdAt: string; updatedAt: string; isSample?: boolean
 }
 export interface ArchivedBarrel { id: string; name?: string; finalRounds: number; firstRoundDate?: string; archivedAt: string; notes?: string }
 export interface BarrelLog { id: string; rifleId: string; barrelId: string; date: string; source: 'fclass'|'prs'|'manual'|'Cleaning'; sourceId?: string; category: string; rounds: number; createdAt: string; note?: string; isSample?: boolean }
