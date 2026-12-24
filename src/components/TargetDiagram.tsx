@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import type { TargetShot } from '../types/models'
 import { getFClassTarget, getTRTarget, targetPoint, targetRadius, trScale, TARGET_VIEW_SIZE } from '../utils/targets'
 
@@ -18,7 +18,6 @@ interface Props {
 }
 
 export function TargetDiagram({distance, unit, shots, discipline = 'fclass', legacy = false, selected, onClick, onSelectShot, onMoveShot}: Props) {
-  const clipId = useId()
   const drag = useRef<{pointerId:number; shot:TargetShot; startX:number; startY:number; startTime:number; moved:boolean} | null>(null)
   const pan = useRef<{pointerId:number; startX:number; startY:number; left:number; top:number; moved:boolean} | null>(null)
   const suppressClick = useRef(false)
@@ -95,12 +94,10 @@ export function TargetDiagram({distance, unit, shots, discipline = 'fclass', leg
       <circle cx="200" cy="200" r="32" fill="#111827"/>
       <circle cx="200" cy="200" r="10" fill="#f59e0b"/>
     </> : trTarget ? (()=>{const scale=trScale(trTarget);const width=trTarget.width*scale;const height=trTarget.height*scale;return <>
-      <defs><clipPath id={clipId}><rect x={200-width/2} y={200-height/2} width={width} height={height}/></clipPath></defs>
       <rect x={200-width/2} y={200-height/2} width={width} height={height} fill="#fff" stroke="#111827" strokeWidth="1.5"/>
-      <g clipPath={`url(#${clipId})`}>
-        <circle cx="200" cy="200" r={trTarget.aimingMark*scale/2} fill="#111827"/>
-        {[trTarget.outer,trTarget.magpie,trTarget.inner,trTarget.bull,trTarget.vBull].map((diameter,index)=><circle key={index} cx="200" cy="200" r={diameter*scale/2} fill="none" stroke={diameter < trTarget.aimingMark ? '#fff' : '#111827'} strokeWidth={index===4?0.8:1.5}/>)}
-      </g>
+      <circle cx="200" cy="200" r={trTarget.aimingMark*scale/2} fill="#111827"/>
+      {/* Long-range magpie and outer rings extend past the hit frame; draw them in full. */}
+      {[trTarget.outer,trTarget.magpie,trTarget.inner,trTarget.bull,trTarget.vBull].map((diameter,index)=><circle key={index} cx="200" cy="200" r={diameter*scale/2} fill="none" stroke={diameter < trTarget.aimingMark ? '#fff' : '#111827'} strokeWidth={index===4?0.8:1.5}/>)}
     </>})() : target && <>
       <circle cx="200" cy="200" r={radius(target.hit)} fill="none" stroke="#111827" strokeWidth="1.5"/>
       <circle cx="200" cy="200" r={radius(target.aimingMark)} fill="#111827"/>

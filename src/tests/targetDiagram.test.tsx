@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TargetDiagram } from '../components/TargetDiagram'
+import { getTRTarget, trScale } from '../utils/targets'
 
 describe('target diagram', () => {
   it('displays and highlights the selected shot without changing its coordinates', () => {
@@ -23,10 +24,14 @@ describe('target diagram', () => {
     expect(history).not.toContain('aria-label="Target zoom"')
   })
 
-  it('renders the rectangular TR target with a ring rather than a filled V-bull', () => {
+  it('renders the full long-range TR target rings over the hit frame with a ring rather than a filled V-bull', () => {
+    const target = getTRTarget(1000, 'yds')!
+    const scale = trScale(target)
     const markup = renderToStaticMarkup(<TargetDiagram discipline="tr" distance={1000} unit="yds" shots={[]} />)
     expect(markup).toContain('Bisley TR target at 1000 yards')
-    expect(markup).toContain('<clipPath')
+    expect(markup).not.toContain('clip-path')
+    expect(markup).toContain(`width="${target.width*scale}" height="${target.height*scale}" fill="#fff"`)
+    expect(markup).toContain(`r="${target.outer*scale/2}"`)
     expect(markup).not.toContain('fill="#fff" strokeWidth="1.5"></circle>')
     expect(markup).toContain('stroke-width="0.8"')
   })
