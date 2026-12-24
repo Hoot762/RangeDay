@@ -1,6 +1,7 @@
 import { db } from './database'
 import type { BarrelLog, FClassShoot, PRSMatch } from '../types/models'
 import { calculateFClass, aggregatePRSStages } from '../utils/scoring'
+import { queueShootDelete, queueShootUpsert } from '../cloud/sync'
 
 export async function reconcileBarrels() {
   await db.transaction('rw', db.fclassShoots, db.prsMatches, db.barrelLogs, async () => {
@@ -30,9 +31,11 @@ export async function reconcileBarrels() {
 
 export async function deleteFClass(id:string) {
   await db.transaction('rw', db.fclassShoots, db.photos, db.barrelLogs, async () => { await db.fclassShoots.delete(id); await db.photos.where('parentId').equals(id).delete(); await db.barrelLogs.where({source:'fclass',sourceId:id}).delete() })
+  await queueShootDelete('fclass', id)
 }
 export async function deletePRS(id:string) {
   await db.transaction('rw', db.prsMatches, db.photos, db.barrelLogs, async () => { await db.prsMatches.delete(id); await db.photos.where('parentId').equals(id).delete(); await db.barrelLogs.where({source:'prs',sourceId:id}).delete() })
+  await queueShootDelete('prs', id)
 }
 export async function saveFClass(shoot:FClassShoot) {
   const calc = calculateFClass(shoot)
@@ -42,6 +45,7 @@ export async function saveFClass(shoot:FClassShoot) {
     const existing = await db.barrelLogs.where({source:'fclass',sourceId:value.id}).first()
     await db.barrelLogs.put({ id:existing?.id ?? crypto.randomUUID(), rifleId:value.rifleId, barrelId:value.barrelId, date:value.date, source:'fclass', sourceId:value.id, category:'Shoot', rounds:value.totalRoundsFired, createdAt:value.createdAt, isSample:value.isSample })
   })
+  await queueShootUpsert('fclass', value)
 }
 export async function savePRS(match:PRSMatch) {
   const agg = aggregatePRSStages(match.stages)
@@ -51,6 +55,7 @@ export async function savePRS(match:PRSMatch) {
     const existing = await db.barrelLogs.where({source:'prs',sourceId:value.id}).first()
     await db.barrelLogs.put({ id:existing?.id ?? crypto.randomUUID(), rifleId:value.rifleId, barrelId:value.barrelId, date:value.date, source:'prs', sourceId:value.id, category:'Match', rounds:value.totalRoundsFired, createdAt:value.createdAt, isSample:value.isSample })
   })
+  await queueShootUpsert('prs', value)
 }
 export async function clearSampleData() {
   await db.transaction('rw', [db.rifles, db.barrelLogs, db.fclassShoots, db.prsMatches, db.photos, db.dopeCards], async () => {

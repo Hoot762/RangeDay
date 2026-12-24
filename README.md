@@ -1,5 +1,9 @@
 # React + TypeScript + Vite
 
+The app is built to `dist/` and deployed to GitHub Pages from that folder; its asset URLs are relative, so it works from the repository subpath and at a Cloudflare root domain. This is a single-page app with tab-based navigation and no URL routes, so GitHub Pages does not need a root-path rewrite.
+
+Run `npm run dev:frontend` for the Vite UI or run `npm run build` followed by `npm run dev` for the Cloudflare Worker and Static Assets preview. Cloud sync is off by default; see [CLOUDFLARE_SETUP.md](./CLOUDFLARE_SETUP.md) before enabling it.
+
 ## Target view
 
 Tap the target to record an estimated score. Use the zoom buttons for a closer view; drag the target background to pan when zoomed. Hold and drag a mark to move it and recalculate its score; select a mark below the target to correct its score manually. Estimates use the mark's centre, not bullet diameter, so check the official scorecard.

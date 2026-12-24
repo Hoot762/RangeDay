@@ -156,6 +156,24 @@ a {
   line-height: 1.15;
 }
 
+.sync-status {
+  max-width: min(45vw, 260px);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-pending,
+.sync-auth-required {
+  color: var(--warning);
+}
+
+.sync-synced {
+  color: var(--success);
+}
+
 .eyebrow {
   margin: 0;
   color: var(--text-muted);
